@@ -68,3 +68,23 @@ test('versioned store', () => {
     expect(store.get('1.15', 'test')).toBe('data-old')
     expect(store.get('1.15', 'test2')).toBe('data-new')
 })
+
+test('versioned store: sorted versions follow pushes and loadData', () => {
+    const store = new VersionedStore()
+    store.push('1.20', 'a', 'new')
+    store.push('1.18', 'a', 'old')
+    expect(store.get('1.17', 'a')).toBe('old')
+    expect(store.versionsSorted).toEqual(['1.18', 'latest'])
+    // a version added after the first lookup is used
+    store.push('1.16', 'a', 'older')
+    expect(store.versionsSorted).toEqual(['1.16', '1.18', 'latest'])
+    expect(store.get('1.15', 'a')).toBe('older')
+    // replaced data is used
+    store.loadData({ latest: { a: 'x' }, '1.10': { a: 'y' } })
+    expect(store.versionsSorted).toEqual(['1.10', 'latest'])
+    expect(store.get('1.9', 'a')).toBe('y')
+    expect(store.get('1.12', 'a')).toBe('x')
+    // the returned list is a copy
+    store.versionsSorted.push('9.9')
+    expect(store.versionsSorted).toEqual(['1.10', 'latest'])
+})

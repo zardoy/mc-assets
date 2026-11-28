@@ -1,3 +1,6 @@
+/** parsed version strings ('latest' and the game versions: a few dozen entries) */
+const semverNumbers = new Map<string, number>()
+
 export class VersionedStore<T = string> {
     data: {
         latest: Record<string, T>
@@ -16,9 +19,21 @@ export class VersionedStore<T = string> {
         }
     }
 
+    /** sorted versions of the current `data` object, recomputed when a version is added or `data` is replaced */
+    private sortedCache?: { data: object, count: number, versions: string[] }
+
     get versionsSorted() {
-        const versions = Object.keys(this.data).filter(x => x !== 'latest').sort((a, b) => this.semverToNumber(a) - this.semverToNumber(b))
+        return [...this.getSortedVersions()]
+    }
+
+    /** `get` runs this for every lookup (thousands of times when item icons are generated): sorting each time showed up in phone profiles */
+    private getSortedVersions() {
+        const keys = Object.keys(this.data)
+        const cache = this.sortedCache
+        if (cache && cache.data === this.data && cache.count === keys.length) return cache.versions
+        const versions = keys.filter(x => x !== 'latest').sort((a, b) => this.semverToNumber(a) - this.semverToNumber(b))
         if (!this.strictVersioned) versions.push('latest')
+        this.sortedCache = { data: this.data, count: keys.length, versions }
         return versions
     }
 
@@ -51,7 +66,7 @@ export class VersionedStore<T = string> {
     get(version: string, key: string, inclusive = this.inclusive): T | undefined {
         const verNum = this.semverToNumber(version)
         let firstNextVersion
-        for (const ver of this.versionsSorted) {
+        for (const ver of this.getSortedVersions()) {
             if ((inclusive ? verNum <= this.semverToNumber(ver) : verNum < this.semverToNumber(ver)) && this.data[ver]?.[key]) {
                 firstNextVersion = ver
                 break
@@ -68,8 +83,13 @@ export class VersionedStore<T = string> {
     }
 
     semverToNumber(version: string) {
-        const [x, y = '0', z = '0'] = version.split('.')
-        return +`${x!.padStart(2, '0')}${y.padStart(2, '0')}${z.padStart(2, '0')}`
+        let num = semverNumbers.get(version)
+        if (num === undefined) {
+            const [x, y = '0', z = '0'] = version.split('.')
+            num = +`${x!.padStart(2, '0')}${y.padStart(2, '0')}${z.padStart(2, '0')}`
+            semverNumbers.set(version, num)
+        }
+        return num
     }
 
     loadData(data: typeof this.data) {
